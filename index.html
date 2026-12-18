@@ -1,0 +1,1183 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>FarmaQuest</title>
+<script>
+// Pokazuje błędy na ekranie zamiast pustej strony
+window.addEventListener('error', e => {
+  const box = document.getElementById('app') || document.body;
+  box.insertAdjacentHTML('afterbegin', `<div style="background:#7f1d1d;color:#fff;padding:14px;border-radius:12px;margin:12px;font-family:monospace;word-break:break-word">
+    ⚠️ Błąd w kodzie: ${String(e.message).replace(/</g,'&lt;')}<br><small>linia ${e.lineno}, kolumna ${e.colno}</small></div>`);
+});
+</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="data.js"></script>
+<style>
+:root{--bg:#0f1220;--card:#1a1f36;--acc:#7c5cff;--ok:#22c55e;--bad:#ef4444;--mid:#f59e0b;--txt:#e8eaf6;--mut:#9aa0c3}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,Segoe UI,sans-serif;background:var(--bg);color:var(--txt)}
+header{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:12px 16px;background:#141833;position:sticky;top:0;z-index:5}
+.lvl{font-weight:800;font-size:1.1em}
+.bar{flex:1;min-width:120px;height:12px;background:#2a3058;border-radius:8px;overflow:hidden}
+.bar>div{height:100%;width:0;background:linear-gradient(90deg,var(--acc),#00d4ff);transition:width .5s}
+nav{display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px}
+nav button{background:#232a4d;color:var(--txt);border:0;padding:10px 14px;border-radius:12px;cursor:pointer;font-size:.95em}
+nav button.active{background:var(--acc)}
+main{max-width:900px;margin:0 auto;padding:12px 16px 60px}
+.card{background:var(--card);border-radius:20px;padding:22px;box-shadow:0 10px 30px #0006}
+.drug{font-size:2em;font-weight:900;background:linear-gradient(90deg,#a78bfa,#22d3ee);-webkit-background-clip:text;color:transparent}
+.field{font-size:1.15em;margin:6px 0 16px;color:var(--mut)}
+.bubbles{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;margin:20px 0}
+.bubble{background:#2b3266;color:var(--txt);border:2px solid #3d4690;border-radius:28px;padding:14px 18px;max-width:380px;font-size:.95em;cursor:pointer;
+  transform:rotate(var(--r));animation:float 3s ease-in-out infinite;animation-delay:var(--d);transition:background .2s}
+.bubble:hover{background:#363f80}
+.bubble.sel{border-color:var(--acc);background:#4b3aa8}
+.bubble.good{background:var(--ok)!important;border-color:var(--ok);animation:pop .4s}
+.bubble.bad{background:var(--bad)!important;border-color:var(--bad);animation:shake .4s}
+.bubble.missed{border:3px dashed var(--ok)}
+@keyframes float{0%,100%{translate:0 0}50%{translate:0 -8px}}
+@keyframes pop{50%{scale:1.15}}
+@keyframes shake{25%{translate:-6px}75%{translate:6px}}
+.opt{display:block;width:100%;text-align:left;background:#2b3266;color:var(--txt);border:2px solid transparent;border-radius:14px;padding:14px;margin:8px 0;cursor:pointer;font-size:1em}
+.opt b{color:#a78bfa;margin-right:8px}
+.opt.good{background:var(--ok)}.opt.bad{background:var(--bad)}.opt.sel{border-color:var(--acc)}
+.tag{font-size:.75em;background:#3d4690;padding:2px 8px;border-radius:8px;margin-right:6px}
+.btn{border:0;border-radius:12px;padding:12px 20px;font-size:1em;cursor:pointer;margin-top:12px;background:#2b3266;color:var(--txt)}
+.btn.primary{background:var(--acc)}
+.btn:disabled{opacity:.6;cursor:wait}
+textarea,input,select{width:100%;background:#0f1330;color:var(--txt);border:1px solid #3d4690;border-radius:12px;padding:12px;font-size:1em;font-family:inherit;margin:6px 0}
+textarea{min-height:110px}
+.result{margin-top:16px;padding:14px;border-radius:14px;animation:pop .4s}
+.result.ok{background:#14532d}.result.mid{background:#78350f}.result.bad{background:#7f1d1d}
+.extra{margin-top:8px;font-size:.95em;line-height:1.45}
+.scen{background:#0f1330;border-left:4px solid var(--acc);padding:14px;border-radius:10px;line-height:1.55;font-size:1.05em}
+.toast{position:fixed;top:80px;left:50%;transform:translateX(-50%);background:var(--acc);padding:14px 24px;border-radius:14px;font-weight:800;z-index:9;animation:pop .5s;text-align:center;max-width:90%}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px}
+.stat{background:#0f1330;padding:14px;border-radius:12px;text-align:center}.stat b{font-size:1.6em;display:block}
+small,.mut{color:var(--mut)}
+details{margin-top:8px}
+.drop{border:2px dashed #3d4690;border-radius:16px;padding:26px;text-align:center;cursor:pointer;transition:border-color .2s,background .2s;margin:10px 0}
+.drop.over{border-color:var(--acc);background:#7c5cff22}
+.fchip{display:inline-block;background:#2b3266;border-radius:10px;padding:6px 10px;margin:4px;font-size:.85em}
+.fchip a{color:#fca5a5;text-decoration:none;margin-left:6px}
+.src{background:#0f1330;border-radius:14px;padding:14px;margin:10px 0;border:2px solid transparent}
+.src.on{border-color:var(--acc)}
+.src label{display:flex;align-items:center;cursor:pointer;font-size:1.05em}
+.src input[type=checkbox]{width:auto;margin:0 12px 0 4px;transform:scale(1.5);accent-color:var(--acc)}
+.src .btn{padding:8px 12px;font-size:.85em;margin-top:8px}
+.err{background:#7f1d1d;border-radius:12px;padding:12px;margin-top:12px;word-break:break-word;font-size:.9em}
+</style>
+</head>
+<body>
+<header>
+  <span class="lvl" id="lvl">Poziom 1</span>
+  <div class="bar"><div id="xpbar"></div></div>
+  <span id="xptxt"></span>
+  <span id="streak"></span>
+  <span id="daily"></span>
+  <span id="srcinfo"></span>
+</header>
+<nav id="nav"></nav>
+<main id="app"></main>
+
+<script>
+// ====== NARZĘDZIA ======
+const $ = s => document.querySelector(s);
+const app = () => $('#app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const shuffle = a => { a=[...a]; for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; };
+const sample = a => a[Math.floor(Math.random()*a.length)];
+const norm = s => String(s).toLowerCase().trim();
+const asArr = v => Array.isArray(v) ? v : (v ? [v] : []);
+let onKey = null;
+let viewToken = 0;   // zmienia się przy każdej zmianie zakładki: spóźnione odpowiedzi AI nie nadpiszą ekranu
+document.addEventListener('keydown', e => {
+  if (['TEXTAREA','INPUT','SELECT'].includes(e.target.tagName)) return;
+  onKey && onKey(e);
+});
+
+const FIELDS = {
+  dawkowanie:       { label: 'Dawkowanie', multi: false },
+  mechanizm:        { label: 'Mechanizm działania', multi: false },
+  wskazania:        { label: 'Wskazania', multi: true },
+  przeciwwskazania: { label: 'Przeciwwskazania', multi: true },
+};
+const MODE_XP = { bubbles:1, abcd:1, multi:1.3, typing:2, scenario:3 };
+const DAILY_GOAL = 20;
+
+// ====== STAN ======
+const BASE_DRUGS = typeof DRUGS !== 'undefined' ? DRUGS : [];
+let S = JSON.parse(localStorage.getItem('fq_state') || 'null') || { xp:0, streak:0, best:0, history:[], perDrug:{} };
+let settings = JSON.parse(localStorage.getItem('fq_settings') || '{}');
+let drugs = JSON.parse(localStorage.getItem('fq_drugs') || 'null') || BASE_DRUGS;
+const save = () => localStorage.setItem('fq_state', JSON.stringify(S));
+
+// ====== PORZĄDKOWANIE DAWKOWANIA ======
+// "Tabletki", "Gaz", "Czopki 125 mg" to POSTAĆ. Dawkowanie = liczba + droga/częstość/masa ciała/grupa wiekowa.
+const FORM_RX   = /tabl|kaps|czop|ampu|fiol|roztw|zawies|syrop|aerozol|gaz|maś|krem|żel|plast|krople|prosz|granul|emuls|draż|pastyl|postać/i;
+const DOSING_RX = /\b(i\.?\s?v|i\.?\s?m|s\.?\s?c|p\.?\s?o|i\.?\s?o|s\.?\s?l)\b|doży|domię|podsk|doust|wziew|nebul|doodb|podjęz|doszpik|donos|\/\s?kg|\/\s?(d|h|min|dobę)\b|\d\s?x|x\s?\d|co\s?\d|dzien|dob[ęay]|godz|\bmin\b|powt|maks|max|jednoraz|bolus|wlew|dawk|dorosł|dziec|niemowl|\blat\b/i;
+const flatTxt = v => Array.isArray(v) ? v.flatMap(flatTxt)
+  : (v && typeof v === 'object') ? Object.entries(v).flatMap(([k, x]) => flatTxt(x).map(t => `${k.replace(/_/g, ' ')}: ${t}`))
+  : (String(v ?? '').trim() ? [String(v).trim()] : []);
+function splitDose(list){
+  const dose = [], form = [];
+  let pending = '';
+  const parts = list.flatMap(x => String(x).split(/\n|;|•|\s\|\s/))
+    .map(x => x.trim().replace(/^[-–•*,;\s]+|[,;\s]+$/g, '')).filter(Boolean);
+  for (const p of parts){
+    const hasNum = /\d/.test(p), isForm = FORM_RX.test(p);
+    if (hasNum && (DOSING_RX.test(p) || !isForm)){ dose.push(pending + p); pending = ''; }
+    else if (isForm) form.push(p);
+    else if (/:$/.test(p) || !dose.length) pending += p.replace(/:?$/, ': ');   // np. "Dorośli:" przed dawką
+    else dose[dose.length - 1] += ', ' + p;                                      // np. "powoli" po dawce
+  }
+  return { dose, form };
+}
+function fixDrug(d){
+  if (!d || typeof d !== 'object') return d;
+  const keys = Object.keys(d).filter(k => /^(dawk|dose)/i.test(k));   // też "dawka", "dawkowanie_dzieci" itp.
+  if (!keys.length) return d;
+  const src = keys.flatMap(k => {
+    const lbl = k.replace(/^(dawkowanie|dawki|dawka|dose)[_\s-]*/i, '').replace(/_/g, ' ');
+    return flatTxt(d[k]).map(t => lbl ? `${lbl}: ${t}` : t);
+  });
+  const { dose, form } = splitDose(src);
+  keys.forEach(k => delete d[k]);
+  if (dose.length) d.dawkowanie = [...new Set(dose)];
+  if (form.length) d.postac = [...new Set([...flatTxt(d.postac), ...form])];
+  return d;
+}
+drugs.forEach(fixDrug);
+function setDrugs(d){
+  d.forEach(fixDrug); drugs = d; localStorage.setItem('fq_drugs', JSON.stringify(d));
+  Object.keys(nextQ).forEach(k => nextQ[k] = null);   // przygotowane pytania mogły bazować na starych danych
+}
+
+// ====== ZASOBY (z czego się uczę) ======
+const BASE_SRC = 'Baza podstawowa';
+let activeSrc = JSON.parse(localStorage.getItem('fq_active') || 'null');   // null = wszystkie
+const saveActive = () => localStorage.setItem('fq_active', JSON.stringify(activeSrc));
+const srcOf = d => asArr(d.zrodla).length ? asArr(d.zrodla) : [BASE_SRC];
+const allSources = () => [...new Set(drugs.flatMap(srcOf))];
+const isActive = s => !activeSrc || activeSrc.includes(s);
+const pool = () => drugs.filter(d => srcOf(d).some(isActive) && Object.keys(FIELDS).some(k => asArr(d[k]).length));
+// Dawkowanie losowane częściej (ok. 40%), jeśli lek ma prawdziwe dawki
+const pickField = drug => {
+  const f = Object.keys(FIELDS).filter(k => asArr(drug[k]).length);
+  if (!f.length) return sample(Object.keys(FIELDS));
+  return f.includes('dawkowanie') && Math.random() < 0.4 ? 'dawkowanie' : sample(f);
+};
+
+function level(xp){ let lvl=1, need=100, rest=xp; while(rest>=need){ rest-=need; lvl++; need=Math.round(need*1.25); } return {lvl, rest, need}; }
+
+function renderHeader(){
+  const L = level(S.xp);
+  $('#lvl').textContent = `⭐ Poziom ${L.lvl}`;
+  $('#xpbar').style.width = (L.rest/L.need*100)+'%';
+  $('#xptxt').textContent = `${L.rest}/${L.need} XP`;
+  $('#streak').textContent = S.streak ? `🔥 ${S.streak}` : '';
+  const today = new Date().toDateString();
+  const n = S.history.filter(h => new Date(h.t).toDateString() === today).length;
+  $('#daily').textContent = n >= DAILY_GOAL ? `✅ Cel dnia!` : `🎯 ${n}/${DAILY_GOAL}`;
+  const all = allSources();
+  $('#srcinfo').textContent = `📚 ${all.filter(isActive).length}/${all.length}`;
+}
+function toast(msg){ const t=document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.append(t); setTimeout(()=>t.remove(), 2600); }
+
+function record(drug, score, mode){
+  const ok = score >= 0.7;
+  S.streak = ok ? S.streak+1 : 0;
+  S.best = Math.max(S.best, S.streak);
+  const mult = 1 + Math.min(S.streak, 10)*0.1;
+  const gained = Math.round(score*10*mult*(MODE_XP[mode]||1));
+  const old = level(S.xp).lvl;
+  S.xp += gained;
+  S.history.push({ t:Date.now(), drug, score, mode });
+  const p = S.perDrug[drug] ||= { n:0, sum:0 };
+  p.n++; p.sum += score;
+  save(); renderHeader();
+  if (level(S.xp).lvl > old) toast(`🎉 LEVEL UP! Poziom ${level(S.xp).lvl}`);
+  if ([5,10,20].includes(S.streak)) toast(`🔥 Seria ${S.streak}!`);
+  return gained;
+}
+
+// Słabsze leki losowane częściej (tylko z zaznaczonych zasobów)
+function pickDrug(){
+  const P = pool();
+  const w = P.map(d => { const p=S.perDrug[d.nazwa]; return (!p||!p.n) ? 3 : 1 + (1 - p.sum/p.n)*4; });
+  let r = Math.random()*w.reduce((a,b)=>a+b, 0);
+  for (let i=0;i<P.length;i++){ r-=w[i]; if(r<=0) return P[i]; }
+  return P.at(-1);
+}
+// Czy dwa teksty znaczą prawie to samo ("Tabletki" vs "Czopki, tabletki", "Furosemid" vs "Furosemidum (Furosemid)")
+const words = s => new Set(norm(s).replace(/[^\p{L}\p{N}]+/gu, ' ').split(' ').filter(w => w.length > 2));
+function similar(a, b){
+  const A = norm(a), B = norm(b);
+  if (!A || !B) return false;
+  if (A === B || A.includes(B) || B.includes(A)) return true;
+  const x = words(a), y = words(b);
+  if (!x.size || !y.size) return false;
+  let c = 0; for (const w of x) if (y.has(w)) c++;
+  return c / Math.min(x.size, y.size) >= 0.6;
+}
+// Błędne odpowiedzi losowane z całej bazy (bez podobnych do poprawnych i bez duplikatów tego samego leku)
+// Każda ma "from" = z którego leku pochodzi (do wyjaśnienia pomyłki)
+function distractorsX(drug, field, count){
+  if (count <= 0) return [];
+  const own = asArr(drug[field]), seen = new Set(), all = [];
+  drugs.filter(d => d !== drug && !similar(d.nazwa, drug.nazwa)).forEach(d => asArr(d[field]).forEach(t => {
+    const k = norm(t);
+    if (seen.has(k)) return; seen.add(k);
+    if (field === 'dawkowanie' && !/\d/.test(t)) return;
+    if (own.some(o => similar(o, t))) return;
+    all.push({ t, from:d.nazwa });
+  }));
+  const out = [];
+  for (const x of shuffle(all)){ if (out.length >= count) break; if (!out.some(o => similar(o.t, x.t))) out.push(x); }
+  return out;
+}
+function distractors(drug, field, count){ return distractorsX(drug, field, count).map(o => o.t); }
+
+// Ta sama dawka ze zmienioną liczbą lub jednostką: pytanie o WARTOŚĆ dawki
+// own = wszystkie prawdziwe dawki leku (żeby zła odpowiedź nie była przypadkiem inną poprawną dawką)
+function doseVariants(s, n, own = []){
+  s = String(s || ''); const out = new Set();
+  const nums = [...s.matchAll(/\d+(?:[.,]\d+)?/g)];
+  if (!nums.length || n <= 0) return [];
+  for (let t = 0; t < 40 && out.size < n; t++){
+    let r;
+    if (Math.random() < 0.2 && /mg|µg|mcg|\bg\b/.test(s)) r = s.replace(/mg|µg|mcg|\bg\b/, u => ({ mg:'µg', 'µg':'mg', mcg:'mg', g:'mg' })[u]);
+    else {
+      const m = sample(nums), v = parseFloat(m[0].replace(',', '.'));
+      let nv = (v || 1) * sample([0.1, 0.2, 0.5, 2, 3, 5, 10]);
+      nv = nv >= 10 ? Math.round(nv) : +nv.toFixed(2);
+      if (nv === v) continue;
+      r = s.slice(0, m.index) + String(nv).replace('.', ',') + s.slice(m.index + m[0].length);
+    }
+    if (r !== s && !own.some(o => norm(o) === norm(r))) out.add(r);
+  }
+  return [...out];
+}
+
+// Krótkie wyjaśnienia pomyłek (bez AI)
+const WHY_LBL = { dawkowanie:'dawkowanie', mechanizm:'mechanizm działania', wskazania:'wskazanie', przeciwwskazania:'przeciwwskazanie' };
+const whyFrom = (field, from, name) => `W Twojej bazie to ${WHY_LBL[field]} leku ${from}, nie leku ${name}.`;
+const whyDose = orig => `Zmieniona wartość lub jednostka. Prawidłowo: „${orig}”.`;
+
+// Dla dawkowania zwykle zmienione wartości, poza tym dawki innych leków. Zwraca [{t, why, from}]
+function wrongFor(drug, field, correct, n){
+  const w = field === 'dawkowanie' && Math.random() < 0.7
+    ? doseVariants(correct, n, asArr(drug[field])).map(t => ({ t, why:whyDose(correct) })) : [];
+  return [...w, ...distractorsX(drug, field, n - w.length).map(o => ({ ...o, why:whyFrom(field, o.from, drug.nazwa) }))];
+}
+
+function showResult(drugName, score, mode, html, next){
+  const xp = record(drugName, score, mode);
+  const cls = score>=0.7 ? 'ok' : score>=0.4 ? 'mid' : 'bad';
+  const msg = score>=0.999 ? sample(['Perfekcyjnie! 🎯','Bezbłędnie! 💪','Tak jest! ✅'])
+            : score>=0.7 ? 'Dobrze! 👍' : score>=0.4 ? 'Częściowo 🤏' : 'Nie tym razem ❌';
+  $('#fb').innerHTML = `<div class="result ${cls}"><b>${msg}</b> &nbsp;+${xp} XP ${S.streak>=3?`🔥x${S.streak}`:''}
+    ${html ? `<div class="extra">${html}</div>` : ''}</div>
+    <button class="btn primary" id="next">Dalej ➜ <small>(Enter)</small></button>`;
+  $('#next').onclick = next; $('#next').focus();
+}
+
+// ====== LLM ======
+const GEMINI_DEFAULT = ['gemini-3.8-flash','gemini-3.6-flash','gemini-3.5-flash-lite'];
+const GEMINI_FAST    = ['gemini-3.5-flash-lite','gemini-3.6-flash','gemini-3.8-flash'];
+// Tryb "szybki": jak najkrótsze myślenie. Jeśli model nie obsługuje danego poziomu, próbujemy następnego.
+const THINK_VARIANTS = [{ thinkingLevel:'minimal' }, { thinkingLevel:'low' }, null];
+let thinkIdx = JSON.parse(localStorage.getItem('fq_think2') || '{}');
+
+function parseJSON(text){
+  text = String(text).replace(/```(?:json)?/gi, '').trim();
+  try { return JSON.parse(text); } catch(e){}
+  const m = text.match(/\{[\s\S]*\}/);
+  return JSON.parse(m ? m[0] : text);
+}
+
+// opts: maxTokens, files=[{mimeType,data}], fast (szybka odpowiedź), timeout (ms)
+async function llm(system, user, { maxTokens=1024, files=[], fast=false, timeout=60000 } = {}){
+  const s = settings;
+  if (!s.apiKey && s.provider !== 'local') throw new Error('Brak klucza API (Ustawienia)');
+  const models = (s.model || '').split(',').map(m=>m.trim().replace(/^models\//,'')).filter(Boolean);
+  const isGemini = s.provider === 'gemini' || /generativelanguage\.googleapis\.com/.test(s.baseUrl || '');
+  const deadline = Date.now() + timeout;
+  const post = async (url, opts) => {
+    try { return await fetch(url, { ...opts, signal: AbortSignal.timeout(Math.max(1000, deadline - Date.now())) }); }
+    catch(e){
+      if (e.name === 'TimeoutError' || e.name === 'AbortError'){
+        const err = new Error(`AI nie odpowiedziało w ciągu ${Math.round(timeout/1000)} s (serwer przeciążony albo wyczerpany limit).`);
+        err.timeout = true; throw err;
+      }
+      throw e;
+    }
+  };
+
+  // --- GOOGLE GEMINI ---
+  if (isGemini){
+    const list = [...new Set([...models, ...(fast ? GEMINI_FAST : GEMINI_DEFAULT)])];
+    let lastErr;
+    for (const model of list){
+      if (Date.now() > deadline) break;
+      let ti = fast ? (thinkIdx[model] ?? 0) : THINK_VARIANTS.length - 1, r = null;
+      while (true){
+        const gc = { maxOutputTokens: Math.max(maxTokens, 4096), responseMimeType:'application/json' };
+        if (THINK_VARIANTS[ti]) gc.thinkingConfig = THINK_VARIANTS[ti];
+        try {
+          r = await post(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+            method:'POST',
+            headers:{ 'Content-Type':'application/json', 'x-goog-api-key': s.apiKey },
+            body: JSON.stringify({
+              systemInstruction: { parts:[{ text: system }] },
+              contents: [{ role:'user', parts:[ ...files.map(f => ({ inlineData:{ mimeType:f.mimeType, data:f.data } })), { text: user } ] }],
+              generationConfig: gc
+            })
+          });
+        } catch(e){ if (e.timeout) throw e; lastErr = e; r = null; break; }
+        if (r.status === 400){
+          const t = await r.text();
+          lastErr = new Error(`${model}: ${t.slice(0, 300)}`);
+          if (ti < THINK_VARIANTS.length - 1){
+            ti++;
+            if (/think/i.test(t)){ thinkIdx[model] = ti; localStorage.setItem('fq_think2', JSON.stringify(thinkIdx)); }
+            continue;
+          }
+          r = null;
+        }
+        break;
+      }
+      if (!r) continue;
+      if ([429,404,500,503].includes(r.status)){ lastErr = new Error(`${model}: błąd ${r.status}`); continue; }
+      if (!r.ok) throw new Error(await r.text());
+      const j = await r.json();
+      const cand = j.candidates?.[0];
+      if (cand?.finishReason === 'MAX_TOKENS') throw new Error('Odpowiedź AI została ucięta: za dużo materiału naraz. Podziel plik na mniejsze części.');
+      const t = cand?.content?.parts?.filter(p=>!p.thought).map(p=>p.text).join('') || '';
+      if (!t){ lastErr = new Error(`${model}: pusta odpowiedź`); continue; }
+      return parseJSON(t);
+    }
+    throw lastErr || new Error('Wszystkie modele Gemini niedostępne');
+  }
+
+  // --- ANTHROPIC ---
+  if (s.provider === 'anthropic'){
+    const content = [
+      ...files.map(f => f.mimeType === 'application/pdf'
+        ? { type:'document', source:{ type:'base64', media_type:f.mimeType, data:f.data } }
+        : { type:'image',    source:{ type:'base64', media_type:f.mimeType, data:f.data } }),
+      { type:'text', text:user }
+    ];
+    const r = await post('https://api.anthropic.com/v1/messages', { method:'POST',
+      headers:{ 'content-type':'application/json', 'x-api-key':s.apiKey, 'anthropic-version':'2023-06-01',
+                'anthropic-dangerous-direct-browser-access':'true' },
+      body: JSON.stringify({ model:models[0]||'claude-haiku-4-5', max_tokens:Math.min(maxTokens, 32000), system, messages:[{role:'user', content}] }) });
+    if (!r.ok) throw new Error(await r.text());
+    return parseJSON((await r.json()).content[0].text);
+  }
+
+  // --- OPENAI / KOMPATYBILNE / LOKALNE ---
+  const base = (s.baseUrl || 'https://api.openai.com/v1').replace(/\/$/, '');
+  const userContent = files.length ? [
+    ...files.map(f => f.mimeType === 'application/pdf'
+      ? { type:'file', file:{ filename:'dokument.pdf', file_data:`data:application/pdf;base64,${f.data}` } }
+      : { type:'image_url', image_url:{ url:`data:${f.mimeType};base64,${f.data}` } }),
+    { type:'text', text:user }
+  ] : user;
+  const r = await post(base + '/chat/completions', { method:'POST',
+    headers:{ 'Content-Type':'application/json', ...(s.apiKey ? {Authorization:'Bearer '+s.apiKey} : {}) },
+    body: JSON.stringify({ model:models[0]||'gpt-4o-mini', max_tokens:maxTokens,
+      messages:[{role:'system', content:system}, {role:'user', content:userContent}] }) });
+  if (!r.ok){
+    const t = await r.text();
+    throw new Error(files.length ? `Ten model/serwer prawdopodobnie nie obsługuje PDF/zdjęć (użyj Gemini lub Claude). Szczegóły: ${t.slice(0,200)}` : t);
+  }
+  return parseJSON((await r.json()).choices[0].message.content);
+}
+
+const GRADER = `Jesteś życzliwym, ale rzetelnym egzaminatorem z farmakologii. Oceniasz odpowiedź studenta WYŁĄCZNIE na podstawie DANYCH REFERENCYJNYCH.
+Zasady:
+- Liczy się sens, nie dosłowne brzmienie. Akceptuj synonimy, skróty (i.v., i.m., NZK, POChP), inną kolejność, potoczne sformułowania i literówki.
+- Błędna dawka, jednostka (mg vs µg), droga podania lub lek to POWAŻNY błąd.
+- Nie dodawaj wiedzy spoza danych referencyjnych jako wymogu.
+- W "wyjasnienie" (gdy są błędy lub braki) w 1–3 zdaniach wytłumacz DLACZEGO to błąd: np. czemu ta dawka/droga/lek jest niewłaściwy w tej sytuacji, z czym student mógł to pomylić, czym grozi pomyłka. Możesz tu użyć standardowej wiedzy farmakologicznej, ale nie obniżaj za nią punktów. Gdy odpowiedź jest pełna i poprawna: "".
+Zwróć WYŁĄCZNIE JSON:
+{"score": 0-100, "feedback": "max 2 zdania po polsku, motywująco", "brakuje": ["..."], "bledy": ["..."], "wyjasnienie": "..."}`;
+
+function localGrade(ref, answer){
+  const words = [...new Set(ref.toLowerCase().match(/[a-ząćęłńóśźż0-9,.]{4,}/g) || [])];
+  const a = answer.toLowerCase();
+  const hit = words.filter(w => a.includes(w.slice(0, Math.max(4, w.length-2)))).length;
+  return { score: Math.round(Math.min(1, hit/Math.max(1, words.length*0.5))*100), feedback:'Ocena offline (słowa kluczowe).', brakuje:[], bledy:[], wyjasnienie:'' };
+}
+function gradeHtml(res, refHtml){
+  return `${esc(res.feedback)} <b>(${res.score}/100)</b>
+    ${res.brakuje?.length ? `<div>🟡 Brakuje: ${res.brakuje.map(esc).join('; ')}</div>` : ''}
+    ${res.bledy?.length ? `<div>🔴 Błędy: ${res.bledy.map(esc).join('; ')}</div>` : ''}
+    ${res.wyjasnienie ? `<div style="margin-top:6px">💡 <b>Dlaczego:</b> ${esc(res.wyjasnienie)}</div>` : ''}
+    <details><summary>📖 Wzorzec</summary>${refHtml}</details>`;
+}
+
+// ====== PYTANIA ZAMKNIĘTE (Dymki, ABCD, Wielokrotny) ======
+// Pytanie = { kind, drug, single, head, sub, plain, big, options:[{t, ok, tag, why, from}] }
+function buildBubbles(){
+  const drug = pickDrug(), field = pickField(drug), multi = FIELDS[field].multi;
+  const all = asArr(drug[field]);
+  const correct = multi ? shuffle(all).slice(0, Math.min(3, all.length)) : [sample(all)];
+  const wrong = wrongFor(drug, field, correct[0], (multi ? 7 : 5) - correct.length);
+  return { kind:'bubbles', drug:drug.nazwa, single:!multi, head:drug.nazwa,
+    sub:`${FIELDS[field].label} ${multi ? '<small>(zaznacz wszystkie poprawne)</small>' : '<small>(wybierz jedno)</small>'}`,
+    plain:`${FIELDS[field].label} leku ${drug.nazwa}` + (multi ? ' (zaznacz wszystkie poprawne)' : ' (dokładnie jedna poprawna)'),
+    options: shuffle([...correct.map(t => ({ t, ok:true })), ...wrong.map(o => ({ ...o, ok:false }))]) };
+}
+function buildABCD(){
+  const drug = pickDrug(), field = pickField(drug), lbl = FIELDS[field].label;
+  if (Math.random() < 0.3){
+    const val = sample(asArr(drug[field]));
+    const others = shuffle(drugs.filter(d => d !== drug && !similar(d.nazwa, drug.nazwa) && !asArr(d[field]).some(v => similar(v, val)))).slice(0, 3);
+    return { kind:'abcd', drug:drug.nazwa, single:true, big:true,
+      sub:`Który lek? <span class="tag">${lbl}</span><br><i>„${esc(val)}”</i>`,
+      plain:`Który lek pasuje do opisu (${lbl}): "${val}"? Dokładnie jedna poprawna.`,
+      options: shuffle([{ t:drug.nazwa, ok:true, why:`„${val}” to ${WHY_LBL[field]} leku ${drug.nazwa}.` },
+        ...others.map(d => ({ t:d.nazwa, ok:false, from:d.nazwa,
+          why:`${lbl} leku ${d.nazwa} w Twojej bazie: ${asArr(d[field]).slice(0, 2).join('; ') || 'brak danych'}.` }))]) };
+  }
+  const correct = sample(asArr(drug[field]));
+  const sub = FIELDS[field].multi
+    ? `Które z poniższych to <b>${field === 'wskazania' ? 'wskazanie' : 'przeciwwskazanie'}</b> dla leku <b>${esc(drug.nazwa)}</b>?`
+    : field === 'dawkowanie' ? `Jakie jest prawidłowe <b>dawkowanie</b> leku <b>${esc(drug.nazwa)}</b>?`
+    : `${lbl} leku <b>${esc(drug.nazwa)}</b>:`;
+  return { kind:'abcd', drug:drug.nazwa, single:true, big:true, sub,
+    plain: sub.replace(/<[^>]+>/g, '') + ' Dokładnie jedna poprawna.',
+    options: shuffle([{ t:correct, ok:true }, ...wrongFor(drug, field, correct, 3).map(o => ({ ...o, ok:false }))]) };
+}
+function buildMulti(){
+  const drug = pickDrug();
+  const trues = shuffle(Object.keys(FIELDS).flatMap(f => asArr(drug[f]).map(t => ({ f, t, ok:true })))).slice(0, 2 + Math.floor(Math.random()*3));
+  const falses = shuffle(Object.keys(FIELDS).flatMap(f => {
+    const own = asArr(drug[f]);
+    let dv = [];
+    if (f === 'dawkowanie' && own.length){ const c = sample(own); dv = doseVariants(c, 1, own).map(t => ({ t, why:whyDose(c) })); }
+    return [...dv, ...distractorsX(drug, f, 2).map(o => ({ ...o, why:whyFrom(f, o.from, drug.nazwa) }))].map(o => ({ ...o, f, ok:false }));
+  })).slice(0, 7 - trues.length);
+  return { kind:'multi', drug:drug.nazwa, single:false, head:drug.nazwa,
+    sub:'Zaznacz WSZYSTKIE prawdziwe stwierdzenia', plain:`Lek ${drug.nazwa}: które stwierdzenia są prawdziwe?`,
+    options: shuffle([...trues, ...falses]).map(({ f, ...o }) => ({ ...o, tag:FIELDS[f].label })) };
+}
+
+// --- AI sprawdza sens pytania ---
+const CHECK_PROMPT = `Jesteś recenzentem pytań quizowych z farmakologii. Dostajesz dane leku (referencja) i pytanie z ponumerowanymi opcjami oraz informacją, które aplikacja uważa za poprawne.
+Oceń KAŻDĄ opcję na podstawie danych referencyjnych i standardowej wiedzy farmakologicznej:
+- "poprawne": indeksy opcji, które są PRAWDZIWE dla tego leku w kontekście pytania.
+- "bez_sensu": indeksy opcji, które nie pasują do pytania: postać leku (np. "Tabletki", "Gaz", "Czopki 125 mg") w pytaniu o dawkowanie, tekst pusty/ucięty/niezrozumiały, opcja dwuznaczna albo znacząca to samo co inna opcja.
+- Dystraktory w pytaniach o dawkę celowo mają zmienioną liczbę lub jednostkę. To w porządku, o ile taka dawka jest faktycznie błędna.
+- "ok": false tylko wtedy, gdy całe pytanie jest bez sensu albo dane referencyjne są ewidentnie błędne.
+Zwróć WYŁĄCZNIE JSON: {"ok":true,"poprawne":[0],"bez_sensu":[],"powod":"1 krótkie zdanie po polsku"}`;
+
+async function checkQ(q){
+  const d = findDrug(q.drug);
+  if (!d) return q;
+  const ref = { nazwa:d.nazwa, grupa:d.grupa, mechanizm:d.mechanizm, postac:d.postac, dawkowanie:d.dawkowanie, wskazania:d.wskazania, przeciwwskazania:d.przeciwwskazania };
+  const r = await llm(CHECK_PROMPT, JSON.stringify({ lek_referencja:ref, pytanie:q.plain,
+    opcje: q.options.map((o, i) => ({ i, tekst:(o.tag ? o.tag + ': ' : '') + o.t, aplikacja_uwaza_za_poprawne:o.ok })) }),
+    { fast:true, timeout:20000, maxTokens:600 });
+  if (r.ok === false) return null;
+  const bad = new Set(asArr(r.bez_sensu).map(Number)), good = new Set(asArr(r.poprawne).map(Number));
+  const changed = bad.size > 0 || q.options.some((o, i) => o.ok !== good.has(i));
+  const options = q.options.map((o, i) => {
+    const ok = good.has(i);
+    return ok === o.ok ? o : { ...o, ok, why: ok ? 'AI uznało, że to też jest prawda dla tego leku.' : 'AI uznało, że to nie jest prawda dla tego leku.' };
+  }).filter((o, i) => !bad.has(i));
+  const nOk = options.filter(o => o.ok).length;
+  if (!nOk || options.length < Math.min(3, q.options.length) || (q.single && nOk !== 1)) return null;
+  return { ...q, options, checked:true, note: changed ? r.powod : '' };
+}
+async function makeQ(build){
+  let q = null, why = '';
+  for (let k = 0; k < 4; k++){
+    try { q = build(); } catch(e){ return null; }
+    if (!aiReady() || settings.aiCheck === false) return q;
+    try { const c = await checkQ(q); if (c) return c; why = 'AI odrzuciło kilka pytań z rzędu (sprawdź dane tego leku)'; }
+    catch(e){ return { ...q, checkErr:e.message }; }
+  }
+  return { ...q, checkErr:why };
+}
+
+// --- AI wyjaśnia pomyłkę ---
+const EXPLAIN_PROMPT = `Jesteś cierpliwym korepetytorem z farmakologii. Student pomylił się w pytaniu quizowym.
+Dla KAŻDEJ pomyłki wyjaśnij w 1–2 zdaniach, DLACZEGO to błąd: odwołaj się do mechanizmu działania, grupy leku, fizjologii albo ryzyka dla pacjenta (np. czemu ta dawka jest za duża lub za mała, czemu to przeciwwskazanie, z jakim lekiem student mógł to pomylić).
+- "zaznaczona_niepoprawna" = student wybrał coś fałszywego; "pominieta_poprawna" = student nie wybrał czegoś prawdziwego.
+- Opieraj się na danych referencyjnych; standardową wiedzę farmakologiczną dodawaj tylko jako wyjaśnienie.
+- Na koniec 1 krótka wskazówka, jak to zapamiętać.
+Po polsku, prosto, bez wstępów. Zwróć WYŁĄCZNIE JSON: {"wyjasnienia":[{"opcja":"tekst opcji","dlaczego":"..."}],"zapamietaj":"..."}`;
+
+async function explainQ(q, mistakes, box){
+  const refOf = name => { const d = findDrug(name); return d && { nazwa:d.nazwa, grupa:d.grupa, mechanizm:d.mechanizm, dawkowanie:d.dawkowanie, wskazania:d.wskazania, przeciwwskazania:d.przeciwwskazania }; };
+  const names = [...new Set([q.drug, ...mistakes.map(m => m.o.from).filter(Boolean)])].slice(0, 5);
+  try {
+    const r = await llm(EXPLAIN_PROMPT, JSON.stringify({ pytanie:q.plain, leki_referencja:names.map(refOf).filter(Boolean),
+      pomylki: mistakes.map(m => ({ opcja:(m.o.tag ? m.o.tag + ': ' : '') + m.o.t,
+        typ: m.sel ? 'zaznaczona_niepoprawna' : 'pominieta_poprawna', podpowiedz_aplikacji: m.o.why || '' })) }),
+      { fast:true, timeout:30000, maxTokens:900 });
+    if (!box.isConnected) return;                       // użytkownik już przeszedł dalej
+    const list = asArr(r.wyjasnienia).filter(x => x?.dlaczego);
+    if (!list.length && !r.zapamietaj) return box.remove();
+    box.className = '';
+    box.innerHTML = `<div style="margin-top:10px"><b>🤖 Dlaczego to pomyłka:</b></div>` +
+      list.map(x => `<div>• ${x.opcja ? `<i>${esc(x.opcja)}</i>: ` : ''}${esc(x.dlaczego)}</div>`).join('') +
+      (r.zapamietaj ? `<div style="margin-top:6px">💡 <b>Zapamiętaj:</b> ${esc(r.zapamietaj)}</div>` : '');
+  } catch(e){
+    if (box.isConnected) box.innerHTML = `<small>🤖 Nie udało się pobrać wyjaśnienia AI: ${esc(e.message.slice(0, 90))}</small>`;
+  }
+}
+
+// --- kolejka: następne pytanie przygotowuje się w tle ---
+const nextQ = {};
+const BUILD = { bubbles:buildBubbles, abcd:buildABCD, multi:buildMulti };
+function runQuiz(kind){
+  const tk = viewToken;
+  const p = nextQ[kind] || makeQ(BUILD[kind]);
+  nextQ[kind] = null;
+  const wait = setTimeout(() => { if (tk === viewToken) app().innerHTML = `<div class="card"><div class="field">🤖 AI sprawdza pytanie…</div></div>`; }, 200);
+  p.then(q => {
+    clearTimeout(wait);
+    if (tk !== viewToken){ if (q) nextQ[kind] ||= Promise.resolve(q); return; }
+    if (!q){ app().innerHTML = `<div class="card">Nie udało się ułożyć pytania. Sprawdź zasoby i dane leków.</div>`; return; }
+    if (!pool().some(d => d.nazwa === q.drug)) return runQuiz(kind);   // zasoby się zmieniły
+    renderQ(q, () => runQuiz(kind));
+    nextQ[kind] = makeQ(BUILD[kind]);
+  });
+}
+
+function renderQ(q, next){
+  const L = 'ABCD', isB = q.kind === 'bubbles';
+  const badge = q.checked ? '<small>✅ sprawdzone przez AI</small>'
+    : q.checkErr ? `<small>⚠️ niesprawdzone: ${esc(q.checkErr.slice(0, 90))}</small>` : '';
+  app().innerHTML = `<div class="card">${badge}
+    ${q.head ? `<div class="drug">${esc(q.head)}</div>` : ''}
+    <div class="field" ${q.big ? 'style="font-size:1.25em;color:var(--txt)"' : ''}>${q.sub}</div>
+    ${isB
+      ? `<div class="bubbles">${q.options.map((o, i) => `<button class="bubble" data-i="${i}" style="--d:${(Math.random()*2).toFixed(2)}s;--r:${(Math.random()*6-3).toFixed(1)}deg">${esc(o.t)}</button>`).join('')}</div>`
+      : q.options.map((o, i) => `<button class="opt" data-i="${i}">${q.kind === 'abcd' ? `<b>${L[i]}</b>` : ''}${o.tag ? `<span class="tag">${esc(o.tag)}</span>` : ''}${esc(o.t)}</button>`).join('')}
+    ${q.single ? '' : '<button class="btn primary" id="check">Sprawdź</button>'}
+    <div id="fb"></div>${q.kind === 'abcd' ? '<small>Klawisze: A–D lub 1–4</small>' : ''}</div>`;
+  const btns = [...app().querySelectorAll('[data-i]')];
+  let done = false;
+  const finish = () => {
+    if (done) return; done = true; onKey = null;
+    let tp = 0, fp = 0, right = 0;
+    const mistakes = [];
+    btns.forEach((b, i) => {
+      const o = q.options[i], sel = b.classList.contains('sel');
+      if (sel === o.ok) right++;
+      if (o.ok && sel){ b.classList.add('good'); tp++; }
+      else if (!o.ok && sel){ b.classList.add('bad'); fp++; mistakes.push({ o, sel:true }); }
+      else if (o.ok){ b.classList.add(isB ? 'missed' : 'good'); mistakes.push({ o, sel:false }); }
+      b.disabled = true;
+    });
+    $('#check')?.remove();
+    const nOk = q.options.filter(o => o.ok).length;
+    const score = q.kind === 'multi' ? right / q.options.length : Math.max(0, (tp - fp) / Math.max(1, nOk));
+
+    // krótkie wyjaśnienie z bazy (natychmiast, bez AI)
+    const whyHtml = mistakes.map(m => {
+      const txt = `${m.o.tag ? `<span class="tag">${esc(m.o.tag)}</span>` : ''}<b>${esc(m.o.t)}</b>`;
+      return m.sel
+        ? `❌ ${txt}${m.o.why ? ` – ${esc(m.o.why)}` : ''}`
+        : `✅ ${q.single ? 'Poprawna odpowiedź' : 'Pominięte, a prawdziwe'}: ${txt}${m.o.why ? ` – ${esc(m.o.why)}` : ''}`;
+    }).join('<br>');
+    const wantAI = mistakes.length && aiReady() && settings.aiExplain !== false;
+    const extra = [
+      q.kind === 'multi' ? `Trafione decyzje: ${right}/${q.options.length}` : '',
+      whyHtml,
+      q.note ? `🤖 ${esc(q.note)}` : '',
+      wantAI ? '<div class="aiwhy mut">🤖 AI wyjaśnia pomyłkę…</div>' : ''
+    ].filter(Boolean).join('<br>');
+    showResult(q.drug, score, q.kind, extra || null, next);
+    if (wantAI){ const box = $('#fb .aiwhy'); if (box) explainQ(q, mistakes, box); }
+  };
+  btns.forEach(b => b.onclick = () => {
+    if (done) return;
+    if (q.single){ b.classList.add('sel'); finish(); } else b.classList.toggle('sel');
+  });
+  if (!q.single) $('#check').onclick = finish;
+  if (q.kind === 'abcd') onKey = e => { const k = e.key.toUpperCase(); let i = L.indexOf(k); if (i < 0) i = '1234'.indexOf(k); if (i >= 0 && btns[i]) btns[i].click(); };
+}
+
+function modeBubbles(){ runQuiz('bubbles'); }
+function modeABCD(){ runQuiz('abcd'); }
+function modeMulti(){ runQuiz('multi'); }
+
+// ====== TRYB 4: WPISYWANIE + OCENA AI ======
+function modeTyping(){
+  const drug = pickDrug(), field = pickField(drug);
+  const ref = asArr(drug[field]);
+  app().innerHTML = `<div class="card"><div class="drug">${esc(drug.nazwa)}</div>
+    <div class="field">Napisz własnymi słowami: <b>${FIELDS[field].label}</b>${FIELDS[field].multi ? ' <small>(wymień ile pamiętasz)</small>' : ''}</div>
+    <textarea id="ans" placeholder="Twoja odpowiedź… (Ctrl+Enter = wyślij)"></textarea>
+    <button class="btn primary" id="send">Oceń 🤖</button><div id="fb"></div></div>`;
+  $('#ans').focus();
+  const tk = viewToken;
+  const send = async () => {
+    const answer = $('#ans').value.trim(); if (!answer) return;
+    $('#send').disabled = true; $('#send').textContent = 'AI ocenia…';
+    let res;
+    try {
+      res = await llm(GRADER, `LEK: ${drug.nazwa}\nPYTANIE: ${FIELDS[field].label}\nDANE REFERENCYJNE:\n- ${ref.join('\n- ')}\n` +
+        (FIELDS[field].multi ? 'Student nie musi wymienić wszystkiego: oceniaj proporcjonalnie, odejmuj za pozycje nieprawdziwe.\n' : '') +
+        `ODPOWIEDŹ STUDENTA: ${answer}`, { fast:true, timeout:45000 });
+    } catch(e){ res = localGrade(ref.join(' '), answer); res.feedback += ' ' + e.message.slice(0,120); }
+    if (tk !== viewToken) return;
+    $('#send').remove();
+    showResult(drug.nazwa, (+res.score||0)/100, 'typing', gradeHtml(res, ref.map(esc).join('<br>')), modeTyping);
+  };
+  $('#send').onclick = send;
+  $('#ans').onkeydown = e => { if (e.key==='Enter' && e.ctrlKey) send(); };
+}
+
+// ====== TRYB 5: SCENARIUSZ KLINICZNY (z kolejką przygotowaną w tle) ======
+const SCEN_PROMPT = `Tworzysz krótkie (3–4 zdania), realistyczne scenariusze kliniczne/ratownicze po polsku do nauki farmakologii.
+Dostajesz listę leków z "id". Dla KAŻDEGO leku napisz osobny scenariusz: opisz pacjenta z podanej grupy (wiek, masa ciała jeśli ważna dla dawki, objawy, parametry życiowe) tak, aby właściwym wyborem był ten lek.
+NIE podawaj nazwy leku ani dawki. Nie twórz sytuacji z przeciwwskazaniem. Różnicuj płeć i okoliczności.
+Zwróć WYŁĄCZNIE JSON: {"scenariusze":[{"id":0,"scenariusz":"...","pytanie":"..."}]}`;
+const Q_AHEAD = 3;                       // ile scenariuszy trzymać gotowych
+let scenQ = JSON.parse(localStorage.getItem('fq_scenq') || '[]');
+const saveQ = () => { scenQ = scenQ.slice(-12); localStorage.setItem('fq_scenq', JSON.stringify(scenQ)); };
+const findDrug = name => drugs.find(d => norm(d.nazwa) === norm(name));
+const inPool = () => { const n = new Set(pool().map(d => norm(d.nazwa))); return scenQ.filter(s => n.has(norm(s.drug))); };
+const aiReady = () => settings.apiKey || settings.provider === 'local';
+
+async function genScenarios(list, timeout){
+  const input = list.map((d, i) => ({ id:i, lek:d.nazwa, grupa_leku:d.grupa, wskazania:d.wskazania, dawkowanie:d.dawkowanie,
+    przeciwwskazania:d.przeciwwskazania, pacjent: sample(['dziecko','dorosły','senior','dorosły']) }));
+  const r = await llm(SCEN_PROMPT, JSON.stringify(input), { maxTokens: 500*list.length + 300, fast:true, timeout });
+  const arr = Array.isArray(r) ? r
+    : (r.scenariusze || Object.values(r).find(Array.isArray) || (r.scenariusz ? [r] : []));
+  return arr.map((x, i) => {
+    if (!x?.scenariusz) return null;
+    const id = Number.isInteger(+x.id) && list[+x.id] ? +x.id : i;
+    const d = list[id] || list.find(l => norm(l.nazwa) === norm(x.lek || ''));
+    return d ? { drug:d.nazwa, scenariusz:x.scenariusz, pytanie:x.pytanie } : null;
+  }).filter(Boolean);
+}
+
+let refillP = null;
+function refillScen(){
+  if (refillP || !aiReady() || !pool().length) return refillP;
+  const need = Q_AHEAD - inPool().length;
+  if (need <= 0) return null;
+  const list = [];
+  for (let k = 0; k < 20 && list.length < need; k++){ const d = pickDrug(); if (!list.includes(d)) list.push(d); }
+  refillP = genScenarios(list, 90000)
+    .then(a => { scenQ.push(...a); saveQ(); updateQInfo(); })
+    .catch(() => {})
+    .finally(() => { refillP = null; });
+  return refillP;
+}
+function takeScen(){
+  const n = new Set(pool().map(d => norm(d.nazwa)));
+  const i = scenQ.findIndex(s => n.has(norm(s.drug)) && findDrug(s.drug));
+  if (i < 0) return null;
+  const [s] = scenQ.splice(i, 1); saveQ(); return s;
+}
+const updateQInfo = () => { const el = $('#qinfo'); if (el) el.textContent = `⚡ W kolejce: ${inPool().length}`; };
+const offlineScen = d => ({ drug:d.nazwa, offline:true,
+  scenariusz:`Pacjent z następującym problemem: ${sample(asArr(d.wskazania)) || 'brak danych o wskazaniach'}.`,
+  pytanie:'Jaki lek i w jakiej dawce podasz?' });
+
+async function modeScenario(){
+  const tk = viewToken;
+  let sc = takeScen();
+  if (sc){ renderScenario(sc); refillScen(); return; }
+
+  // Kolejka pusta: czekamy na AI (z licznikiem i możliwością pominięcia)
+  let skipped = false;
+  const t0 = Date.now();
+  app().innerHTML = `<div class="card"><div class="field">🚑 Generuję scenariusz… <b id="sec">0 s</b></div>
+    <small>Pierwszy scenariusz trwa najdłużej. Kolejne przygotowują się w tle, gdy odpowiadasz.</small><br>
+    <button class="btn" id="skip">⏭ Pomiń (scenariusz offline)</button></div>`;
+  const timer = setInterval(() => { const el = $('#sec'); if (!el) return clearInterval(timer); el.textContent = Math.round((Date.now()-t0)/1000) + ' s'; }, 500);
+  $('#skip').onclick = () => { skipped = true; clearInterval(timer); renderScenario(offlineScen(pickDrug())); };
+
+  try {
+    if (!aiReady()) throw new Error('Brak klucza API (Ustawienia)');
+    if (refillP) await Promise.race([refillP, new Promise(r => setTimeout(r, 45000))]);
+    sc = takeScen();
+    if (!sc){
+      const [one] = await genScenarios([pickDrug()], 45000);
+      if (!one) throw new Error('AI zwróciło pustą odpowiedź.');
+      sc = one;
+    }
+  } catch(e){
+    clearInterval(timer);
+    if (tk !== viewToken || skipped) return;
+    app().innerHTML = `<div class="card"><div class="field">🚑 Nie udało się wygenerować scenariusza</div>
+      <div class="err">${esc(e.message.slice(0, 400))}</div>
+      <button class="btn primary" id="retry">🔄 Spróbuj ponownie</button> <button class="btn" id="off">Kontynuuj offline</button></div>`;
+    $('#retry').onclick = modeScenario;
+    $('#off').onclick = () => renderScenario(offlineScen(pickDrug()));
+    return;
+  }
+  clearInterval(timer);
+  if (tk !== viewToken || skipped){ scenQ.unshift(sc); saveQ(); return; }   // nie marnujemy: trafia do kolejki
+  renderScenario(sc);
+  refillScen();
+}
+
+function renderScenario(sc){
+  const drug = findDrug(sc.drug) || pickDrug();
+  const tk = viewToken;
+  app().innerHTML = `<div class="card">
+    <small id="qinfo"></small>${sc.offline ? ' <small>· tryb offline</small>' : ''}
+    <div class="scen" style="margin-top:8px">${esc(sc.scenariusz)}</div>
+    <div class="field" style="margin-top:14px">${esc(sc.pytanie || 'Jaki lek i w jakiej dawce podasz?')}</div>
+    <input id="lek" placeholder="Nazwa leku">
+    <input id="dawka" placeholder="Dawka i droga podania (np. 0,5 mg i.m.)">
+    <button class="btn primary" id="send">Zatwierdź 🤖</button><div id="fb"></div></div>`;
+  updateQInfo();
+  $('#lek').focus();
+  $('#send').onclick = async () => {
+    const lek = $('#lek').value.trim(), dawka = $('#dawka').value.trim(); if (!lek) return;
+    $('#send').disabled = true; $('#send').textContent = 'AI ocenia…';
+    const ref = { nazwa:drug.nazwa, dawkowanie:drug.dawkowanie, wskazania:drug.wskazania, przeciwwskazania:drug.przeciwwskazania };
+    let res;
+    try {
+      res = await llm(GRADER, `SCENARIUSZ: ${sc.scenariusz}\nOCZEKIWANY LEK: ${drug.nazwa}\nDANE REFERENCYJNE: ${JSON.stringify(ref)}\n` +
+        `Inne leki z listy studenta: ${drugs.map(d=>d.nazwa).join(', ')}. Jeśli student wybrał inny lek z listy, który wg danych też jest właściwy, daj częściowe/pełne punkty i to wyjaśnij.\n` +
+        `Punktacja: lek 50 pkt, dawka i droga podania 50 pkt.\nODPOWIEDŹ STUDENTA: lek: ${lek}; dawka: ${dawka}`, { fast:true, timeout:45000 });
+    } catch(e){
+      const okLek = norm(lek).includes(norm(drug.nazwa).slice(0,5));
+      res = { score: okLek ? 60 : 0, feedback: `Ocena offline: sprawdzono tylko nazwę. ${e.message.slice(0,80)}`, brakuje:[], bledy:[], wyjasnienie:'' };
+    }
+    if (tk !== viewToken) return;
+    $('#send').remove();
+    showResult(drug.nazwa, (+res.score||0)/100, 'scenario',
+      gradeHtml(res, `<b>${esc(drug.nazwa)}</b><br>${asArr(drug.dawkowanie).map(esc).join('<br>')}`), modeScenario);
+  };
+}
+
+// ====== STATYSTYKI ======
+let charts = [];
+function viewStats(){
+  charts.forEach(c=>c.destroy()); charts = [];
+  const h = S.history, P = pool();
+  const avg = h.length ? Math.round(h.reduce((a,x)=>a+x.score,0)/h.length*100) : 0;
+  app().innerHTML = `<div class="card">
+    <div class="grid">
+      <div class="stat"><b>${level(S.xp).lvl}</b>Poziom</div><div class="stat"><b>${S.xp}</b>XP łącznie</div>
+      <div class="stat"><b>${h.length}</b>Odpowiedzi</div><div class="stat"><b>${avg}%</b>Śr. dokładność</div>
+      <div class="stat"><b>${S.best}</b>Najdłuższa seria</div></div>
+    <h3>📈 Dokładność dzienna</h3><canvas id="c1"></canvas>
+    <h3>💊 Dokładność wg leku <small>(zaznaczone zasoby, od najsłabszych)</small></h3><div style="height:${Math.max(200, P.length*22)}px"><canvas id="c2"></canvas></div>
+    <button class="btn" id="exp">Eksportuj postęp</button> <button class="btn" id="imp">Importuj postęp</button>
+    <button class="btn" id="rst" style="background:#7f1d1d">Reset postępu</button></div>`;
+  $('#exp').onclick = () => { navigator.clipboard.writeText(JSON.stringify(S)); toast('Skopiowano do schowka'); };
+  $('#imp').onclick = () => { const t = prompt('Wklej wyeksportowany postęp:'); if(t){ S = JSON.parse(t); save(); renderHeader(); viewStats(); } };
+  $('#rst').onclick = () => { if(confirm('Na pewno?')){ S = {xp:0,streak:0,best:0,history:[],perDrug:{}}; save(); renderHeader(); viewStats(); } };
+  if (!window.Chart){ app().insertAdjacentHTML('beforeend','<p class="mut">Brak internetu: wykresy niedostępne.</p>'); return; }
+  const days = {};
+  h.forEach(x => { const d = new Date(x.t).toISOString().slice(0,10); (days[d] ||= []).push(x.score); });
+  const keys = Object.keys(days).sort().slice(-30);
+  charts.push(new Chart($('#c1'), { type:'line', data:{ labels:keys, datasets:[{ label:'% dokładności',
+    data:keys.map(k=>Math.round(days[k].reduce((a,b)=>a+b,0)/days[k].length*100)), borderColor:'#7c5cff', backgroundColor:'#7c5cff44', fill:true, tension:.3 }] },
+    options:{ scales:{ y:{ min:0, max:100 } } } }));
+  const per = P.map(d => { const p=S.perDrug[d.nazwa]; return { n:d.nazwa, v: p?.n ? Math.round(p.sum/p.n*100) : 0 }; }).sort((a,b)=>a.v-b.v);
+  charts.push(new Chart($('#c2'), { type:'bar', data:{ labels:per.map(p=>p.n), datasets:[{ label:'%', data:per.map(p=>p.v),
+    backgroundColor: per.map(p => p.v>=70 ? '#22c55e' : p.v>=40 ? '#f59e0b' : '#ef4444') }] },
+    options:{ indexAxis:'y', maintainAspectRatio:false, scales:{ x:{ min:0, max:100 } } } }));
+}
+
+// ====== WIDOK: ZASOBY ======
+const safeName = s => String(s).replace(/[\\/:*?"<>|]/g, '_');
+function download(name, data){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type:'application/json' }));
+  a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function viewSources(){
+  const all = allSources();
+  if (!all.length){ app().innerHTML = `<div class="card">Brak zasobów. Dodaj materiały w <b>⚙️ Ustawieniach</b>.</div>`; return; }
+  const P = pool();
+  app().innerHTML = `<div class="card">
+    <h3 style="margin-top:0">📚 Z czego chcesz się uczyć?</h3>
+    <p class="mut">Zaznacz zasoby: wszystkie tryby quizu losują leki tylko z zaznaczonych. Teraz w puli: <b>${P.length}</b> ${P.length===1?'lek':'leków'}.</p>
+    <button class="btn" id="allOn">✅ Zaznacz wszystkie</button> <button class="btn" id="allOff">⬜ Odznacz wszystkie</button>
+    <button class="btn" id="dlAll">💾 Pobierz całą bazę</button>
+    ${all.map((s,i) => { const ds = drugs.filter(d => srcOf(d).includes(s)); return `
+      <div class="src ${isActive(s)?'on':''}">
+        <label><input type="checkbox" data-s="${i}" ${isActive(s)?'checked':''}><span><b>${esc(s)}</b> <small>(${ds.length} ${ds.length===1?'lek':'leków'})</small></span></label>
+        <details><summary><small>Pokaż leki</small></summary><small>${ds.map(d=>esc(d.nazwa)).join(', ')}</small></details>
+        <button class="btn" data-ren="${i}">✏️ Zmień nazwę</button>
+        <button class="btn" data-dl="${i}">💾 Pobierz</button>
+        <button class="btn" data-del="${i}" style="background:#7f1d1d">🗑 Usuń</button>
+      </div>`; }).join('')}
+    <p class="mut"><small>„💾 Pobierz” zapisuje zasób jako plik .json: kopia zapasowa albo przeniesienie na inne urządzenie (wgrywasz go w Ustawieniach, bez AI).</small></p>
+  </div>`;
+
+  const setActive = list => { activeSrc = list.length === all.length ? null : list; saveActive(); renderHeader(); viewSources(); };
+  document.querySelectorAll('[data-s]').forEach(c => c.onchange = () =>
+    setActive([...document.querySelectorAll('[data-s]')].filter(x => x.checked).map(x => all[x.dataset.s])));
+  $('#allOn').onclick  = () => setActive(all);
+  $('#allOff').onclick = () => setActive([]);
+  $('#dlAll').onclick  = () => download('farmaquest-baza.json', drugs);
+
+  document.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => {
+    const s = all[b.dataset.dl];
+    download(safeName(s) + '.json', drugs.filter(d => srcOf(d).includes(s)));
+  });
+  document.querySelectorAll('[data-ren]').forEach(b => b.onclick = () => {
+    const s = all[b.dataset.ren];
+    const nn = prompt('Nowa nazwa zasobu:', s)?.trim();
+    if (!nn || nn === s) return;
+    setDrugs(drugs.map(d => { const z = srcOf(d); return z.includes(s) ? { ...d, zrodla:[...new Set(z.map(x => x === s ? nn : x))] } : d; }));
+    if (activeSrc) activeSrc = [...new Set(activeSrc.map(x => x === s ? nn : x))];
+    saveActive(); renderHeader(); viewSources();
+  });
+  document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
+    const s = all[b.dataset.del];
+    if (!confirm(`Usunąć zasób „${s}”?\nLeki, które są tylko w tym zasobie, znikną z bazy.`)) return;
+    setDrugs(drugs.flatMap(d => {
+      const z = srcOf(d); if (!z.includes(s)) return [d];
+      const rest = z.filter(x => x !== s);
+      return rest.length ? [{ ...d, zrodla:rest }] : [];
+    }));
+    if (activeSrc) activeSrc = activeSrc.filter(x => x !== s);
+    saveActive(); renderHeader(); viewSources(); toast('Usunięto zasób');
+  });
+}
+
+// ====== ODCZYT PLIKÓW ======
+const LIB_MAMMOTH = 'https://cdn.jsdelivr.net/npm/mammoth@1/mammoth.browser.min.js';
+const LIB_JSZIP   = 'https://cdn.jsdelivr.net/npm/jszip@3/dist/jszip.min.js';
+const LIB_XLSX    = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+const _libs = {};
+const loadScript = src => _libs[src] ||= new Promise((ok, err) => {
+  const s = document.createElement('script'); s.src = src; s.onload = ok;
+  s.onerror = () => { delete _libs[src]; err(new Error('Nie udało się pobrać biblioteki (brak internetu?)')); };
+  document.head.append(s);
+});
+const toB64 = f => new Promise((ok, err) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = err; r.readAsDataURL(f); });
+
+// Zwraca {text} albo {file:{mimeType,data}} albo {drugs:[...]}
+async function readFile(f){
+  const ext = (f.name.split('.').pop() || '').toLowerCase();
+  if (ext === 'json'){
+    const t = await f.text();
+    try { const j = JSON.parse(t); const arr = Array.isArray(j) ? j : j.leki; if (Array.isArray(arr)) return { drugs: arr }; } catch(e){}
+    return { text: t };
+  }
+  if (['txt','md','csv'].includes(ext)) return { text: await f.text() };
+  if (ext === 'docx'){
+    await loadScript(LIB_MAMMOTH);
+    return { text: (await mammoth.extractRawText({ arrayBuffer: await f.arrayBuffer() })).value };
+  }
+  if (ext === 'pptx'){
+    await loadScript(LIB_JSZIP);
+    const zip = await JSZip.loadAsync(await f.arrayBuffer());
+    const num = n => +n.match(/(\d+)\.xml$/)[1];
+    const slides = Object.keys(zip.files).filter(n => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a,b) => num(a)-num(b));
+    const out = [];
+    for (const n of slides){
+      const xml = new DOMParser().parseFromString(await zip.file(n).async('string'), 'application/xml');
+      const t = [...xml.getElementsByTagName('a:p')]
+        .map(p => [...p.getElementsByTagName('a:t')].map(x => x.textContent).join(''))
+        .filter(Boolean).join('\n');
+      out.push(`--- Slajd ${num(n)} ---\n${t}`);
+    }
+    return { text: out.join('\n') };
+  }
+  if (['xlsx','xls','ods'].includes(ext)){
+    await loadScript(LIB_XLSX);
+    const wb = XLSX.read(await f.arrayBuffer(), { type:'array' });
+    const out = wb.SheetNames.map(n => {
+      const csv = XLSX.utils.sheet_to_csv(wb.Sheets[n], { blankrows:false }).replace(/^[,;\s]+$/gm, '').trim();
+      return csv ? `--- Arkusz: ${n} ---\n${csv}` : '';
+    }).filter(Boolean);
+    if (!out.length) throw new Error(`${f.name}: arkusz jest pusty`);
+    return { text: out.join('\n\n') };
+  }
+  if (ext === 'pdf' || f.type === 'application/pdf') return { file: { mimeType:'application/pdf', data: await toB64(f) } };
+  if (f.type.startsWith('image/') || ['heic','heif'].includes(ext))
+    return { file: { mimeType: f.type || 'image/' + ext, data: await toB64(f) } };
+  if (['doc','ppt'].includes(ext)) throw new Error(`${f.name}: stary format. Zapisz jako .docx/.pptx albo PDF.`);
+  throw new Error(`${f.name}: nieobsługiwany format`);
+}
+
+// ====== IMPORT: PROMPTY ======
+const GAP_FIELDS = ['grupa','mechanizm','dawkowanie','wskazania','przeciwwskazania'];
+const isEmpty = v => Array.isArray(v) ? !v.filter(x => String(x ?? '').trim()).length : !String(v ?? '').trim();
+const gapsOf = d => GAP_FIELDS.filter(f => isEmpty(d[f]));
+
+const IMPORT_RULES = `Przekształcasz materiały farmakologiczne (notatki, skrypty, wykłady, tabele, zdjęcia notatek) na JSON.
+Zasady:
+- Wyodrębnij KAŻDY lek opisany w materiałach. Jeśli ten sam lek występuje w kilku miejscach lub plikach, połącz informacje w jeden wpis.
+- "postac" = postać leku (tabletki, czopki, ampułki, gaz, aerozol, "tabletki 40 mg"). NIGDY nie wpisuj postaci do "dawkowanie".
+- "dawkowanie" = lista dawek. KAŻDA pozycja zawiera: ile (liczba + jednostka), drogę podania, dla kogo/w jakim wskazaniu, częstość/powtórzenia/dawkę max. Np. "Dorośli, anafilaksja: 0,5 mg i.m., można powtórzyć po 5 min".
+- Dawki z materiałów przepisuj DOKŁADNIE: liczby, jednostki, drogi podania, grupy wiekowe, powtórzenia. Jeśli fragment zdjęcia jest nieczytelny, wpisz "[nieczytelne]".
+- Wskazania i przeciwwskazania podawaj jako krótkie punkty (do ok. 10 słów).`;
+const SCHEMA = `"nazwa":"","grupa":"","mechanizm":"tekst","postac":["np. tabletki 40 mg"],"dawkowanie":["dawka + jednostka + droga + dla kogo/kiedy"],"wskazania":["krótkie punkty"],"przeciwwskazania":["krótkie punkty"]`;
+const RULE_STRICT = `
+- NIE dodawaj informacji, których nie ma w materiałach. Jeśli czegoś brakuje, zostaw puste pole ("" albo []).
+Zwróć WYŁĄCZNIE: {"leki":[{${SCHEMA}}]}`;
+const RULE_FILL = `
+- Jeśli w materiałach BRAKUJE któregoś pola (grupa, mechanizm, dawkowanie, wskazania, przeciwwskazania) albo jest ono wyraźnie szczątkowe, UZUPEŁNIJ je rzetelną, standardową wiedzą farmakologiczną (ChPL, aktualne wytyczne). Treść z materiałów ma pierwszeństwo: nie zmieniaj jej i nie usuwaj.
+- W polu "uzupelnione_przez_ai" wypisz DOKŁADNIE wszystko, co dodałeś od siebie, w formie "pole: treść". Jeśli nic nie dodałeś, zwróć [].
+Zwróć WYŁĄCZNIE: {"leki":[{${SCHEMA},"uzupelnione_przez_ai":["pole: treść"]}]}`;
+const importPrompt = fill => IMPORT_RULES + (fill ? RULE_FILL : RULE_STRICT);
+
+const FILL_PROMPT = `Uzupełniasz braki w bazie leków do nauki farmakologii. Dostajesz leki wraz z listą pustych pól ("braki").
+Zasady:
+- Uzupełnij WYŁĄCZNIE pola wymienione w "braki", rzetelną, standardową wiedzą farmakologiczną (ChPL, aktualne wytyczne).
+- Nie zmieniaj ani nie powtarzaj pól już wypełnionych. Pozostałe dane traktuj jako kontekst (np. dawkowanie w ratownictwie).
+- "dawkowanie" to lista: każda pozycja = liczba + jednostka + droga podania + dla kogo/kiedy (np. "Dzieci: 0,01 mg/kg i.m., max 0,5 mg"). Postać leku (tabletki, gaz) to NIE jest dawkowanie.
+- Wskazania i przeciwwskazania jako krótkie punkty (do ok. 10 słów).
+- W "uzupelnione_przez_ai" wypisz wszystko, co dodałeś, w formie "pole: treść".
+Zwróć WYŁĄCZNIE: {"leki":[{"nazwa":"dokładnie jak w danych","grupa":"","mechanizm":"","dawkowanie":[],"wskazania":[],"przeciwwskazania":[],"uzupelnione_przez_ai":[]}]}`;
+
+// Łączenie leku, który już jest w bazie, z nowymi danymi
+function mergeDrug(a, b){
+  const r = { ...a };
+  for (const [k, v] of Object.entries(b)){
+    if (k === 'zrodla') continue;
+    if (Array.isArray(v) || Array.isArray(a[k]))
+      r[k] = [...new Map([...asArr(a[k]), ...asArr(v)].map(x => [norm(x), x])).values()];
+    else if (String(v ?? '').trim()) r[k] = v;
+  }
+  r.zrodla = [...new Set([...srcOf(a), ...asArr(b.zrodla)])];
+  return r;
+}
+
+// ====== USTAWIENIA + IMPORT DANYCH ======
+function viewSettings(){
+  const s = settings;
+  let files = [];
+  app().innerHTML = `<div class="card">
+    <h3>🤖 Model AI</h3>
+    <select id="prov">
+      <option value="gemini">Google Gemini (AI Studio)</option>
+      <option value="openai">OpenAI / kompatybilne (OpenRouter, LM Studio, Ollama)</option>
+      <option value="anthropic">Anthropic (Claude)</option>
+      <option value="local">Lokalny bez klucza (Ollama/LM Studio)</option></select>
+    <input id="base" placeholder="Base URL (tylko OpenAI/lokalne; puste = https://api.openai.com/v1)" value="${esc(s.baseUrl||'')}">
+    <input id="model" placeholder="Model, np. gemini-3.5-flash-lite / gpt-4o-mini / claude-haiku-4-5" value="${esc(s.model||'')}">
+    <input id="key" type="password" placeholder="Klucz API" value="${esc(s.apiKey||'')}">
+    <button class="btn primary" id="saveS">Zapisz</button> <button class="btn" id="test">Testuj połączenie</button>
+    <p class="mut"><small>Gemini: klucz z aistudio.google.com. Puste pole modelu = aplikacja sama dobiera model (szybki do scenariuszy i oceniania, dokładny do importu) i przełącza na kolejny przy wyczerpanym limicie. PDF-y i zdjęcia najlepiej działają z Gemini lub Claude.</small></p>
+    <hr style="border-color:#2a3058;margin:24px 0">
+
+    <h3>💊 Dodaj materiały <small>(baza: ${drugs.length} leków, ${allSources().length} zasobów)</small></h3>
+
+    <label style="display:flex;align-items:center;gap:10px;background:#0f1330;border:1px solid #3d4690;border-radius:12px;padding:14px;cursor:pointer;margin:10px 0">
+      <input type="checkbox" id="fill" ${s.fillGaps ? 'checked' : ''} style="width:22px;height:22px;margin:0;accent-color:var(--acc);flex:none">
+      <span><b>🩹 AI uzupełnia braki w danych</b><br><small id="fillInfo"></small></span>
+    </label>
+    <button class="btn" id="fillNow" style="display:none">🩹 Uzupełnij braki w obecnej bazie</button>
+    <label style="display:flex;align-items:center;gap:10px;background:#0f1330;border:1px solid #3d4690;border-radius:12px;padding:14px;cursor:pointer;margin:10px 0">
+      <input type="checkbox" id="aiChk" ${s.aiCheck !== false ? 'checked' : ''} style="width:22px;height:22px;margin:0;accent-color:var(--acc);flex:none">
+      <span><b>🤖 AI sprawdza pytania</b><br><small>Przed pokazaniem pytania AI sprawdza, czy ma sens i poprawny klucz. Każde pytanie zużywa 1 zapytanie API.</small></span>
+    </label>
+    <label style="display:flex;align-items:center;gap:10px;background:#0f1330;border:1px solid #3d4690;border-radius:12px;padding:14px;cursor:pointer;margin:10px 0">
+      <input type="checkbox" id="aiWhy" ${s.aiExplain !== false ? 'checked' : ''} style="width:22px;height:22px;margin:0;accent-color:var(--acc);flex:none">
+      <span><b>💡 AI wyjaśnia pomyłki</b><br><small>Po błędnej odpowiedzi AI tłumaczy, dlaczego to błąd. Każda pomyłka zużywa 1 zapytanie API. Krótkie wyjaśnienie z bazy pojawia się zawsze, także bez AI.</small></span>
+    </label>
+
+    <p class="mut">Wgraj pliki i/lub wklej notatki. AI znajdzie leki i zapisze je jako <b>zasób</b>, który potem włączasz lub wyłączasz w zakładce 📚 Zasoby.</p>
+    <input id="srcName" placeholder="Nazwa zasobu, np. „Wykład 5 – leki OUN” (puste = nazwa pliku)">
+    <div class="drop" id="drop">📂 Przeciągnij pliki tutaj albo <u>kliknij, aby wybrać</u><br>
+      <small>PDF · DOCX · PPTX · XLSX · TXT/MD · JSON · zdjęcia (JPG/PNG/HEIC)</small></div>
+    <input type="file" id="file" multiple accept=".pdf,.docx,.pptx,.xlsx,.xls,.ods,.txt,.md,.csv,.json,image/*,.heic" hidden>
+    <div id="flist"></div>
+    <textarea id="notes" placeholder="…i/lub wklej notatki o lekach tekstem"></textarea>
+    <button class="btn primary" id="aiImp">Konwertuj przez AI ✨</button>
+
+    <div id="aiNote"></div>
+    <p class="mut" style="margin-top:20px">Ręczna edycja JSON. <b>Po imporcie sprawdź dawki</b>, potem kliknij „Zapisz bazę”:</p>
+    <textarea id="json" style="min-height:260px;font-family:monospace;font-size:.85em">${esc(JSON.stringify(drugs,null,2))}</textarea>
+    <button class="btn primary" id="saveD">Zapisz bazę</button> <button class="btn" id="resetD">Przywróć z data.js</button></div>`;
+
+  $('#prov').value = s.provider || (/generativelanguage/.test(s.baseUrl||'') ? 'gemini' : 'openai');
+  const saveSettings = () => localStorage.setItem('fq_settings', JSON.stringify(settings));
+  $('#saveS').onclick = () => {
+    settings = { ...settings, provider:$('#prov').value, baseUrl:$('#base').value.trim(), model:$('#model').value.trim(), apiKey:$('#key').value.trim() };
+    saveSettings(); toast('Zapisano ✔');
+  };
+  $('#test').onclick = async () => {
+    $('#saveS').click();
+    $('#test').disabled = true; $('#test').textContent = 'Testuję…';
+    const t0 = Date.now();
+    try { const r = await llm('Odpowiadasz tylko JSON.', 'Zwróć {"ok":true}', { fast:true, timeout:30000 });
+          toast(r.ok ? `Połączenie działa ✅ (${((Date.now()-t0)/1000).toFixed(1)} s)` : 'Dziwna odpowiedź'); }
+    catch(e){ alert('Błąd: ' + e.message); }
+    $('#test').disabled = false; $('#test').textContent = 'Testuj połączenie';
+  };
+
+  // --- przełącznik uzupełniania braków ---
+  const renderFill = () => {
+    const on = $('#fill').checked;
+    const withGaps = drugs.filter(d => gapsOf(d).length).length;
+    $('#fillInfo').textContent = on
+      ? 'WŁĄCZONE: brakujące pola AI dopisze z ogólnej wiedzy farmakologicznej. Wszystko, co doda, zostanie wypisane do sprawdzenia.'
+      : 'WYŁĄCZONE: AI bierze tylko to, co jest w Twoich materiałach. Braki zostają puste.';
+    $('#fillNow').style.display = on ? '' : 'none';
+    $('#fillNow').textContent = `🩹 Uzupełnij braki w obecnej bazie (${withGaps} ${withGaps===1?'lek':'leków'} z brakami)`;
+    $('#fillNow').disabled = !withGaps;
+  };
+  $('#fill').onchange = () => { settings.fillGaps = $('#fill').checked; saveSettings(); renderFill(); };
+  renderFill();
+  $('#aiChk').onchange = () => { settings.aiCheck = $('#aiChk').checked; saveSettings(); };
+  $('#aiWhy').onchange = () => { settings.aiExplain = $('#aiWhy').checked; saveSettings(); };
+
+  const showAdded = list => {
+    const items = list.filter(d => d?.uzupelnione_przez_ai?.length);
+    $('#aiNote').innerHTML = items.length ? `<div class="result mid" style="animation:none">
+      <b>⚠️ AI dopisało od siebie (sprawdź, zwłaszcza dawki!):</b>
+      ${items.map(d => `<div class="extra"><b>${esc(d.nazwa)}</b><br>• ${d.uzupelnione_przez_ai.map(esc).join('<br>• ')}</div>`).join('')}
+    </div>` : '';
+  };
+
+  // --- wybór plików ---
+  const renderFiles = () => {
+    $('#flist').innerHTML = files.map((f,i) =>
+      `<span class="fchip">📄 ${esc(f.name)} (${(f.size/1048576).toFixed(1)} MB)<a href="#" data-rm="${i}">✕</a></span>`).join('');
+    document.querySelectorAll('[data-rm]').forEach(a => a.onclick = e => { e.preventDefault(); files.splice(+a.dataset.rm, 1); renderFiles(); });
+  };
+  const addFiles = list => { files.push(...list); renderFiles(); };
+  const drop = $('#drop');
+  window.ondragover = window.ondrop = e => e.preventDefault();
+  drop.onclick = () => $('#file').click();
+  $('#file').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); addFiles([...e.dataTransfer.files]); };
+
+  // --- import przez AI ---
+  $('#aiImp').onclick = async () => {
+    const btn = $('#aiImp'), notes = $('#notes').value.trim(), fill = $('#fill').checked;
+    if (!files.length && !notes) return toast('Dodaj pliki albo wklej notatki');
+    const name = $('#srcName').value.trim()
+      || (files.length ? files.map(f => f.name.replace(/\.[^.]+$/, '')).join(' + ') : 'Notatki ' + new Date().toLocaleDateString('pl-PL'));
+    btn.disabled = true;
+    try {
+      const texts = notes ? [`[Notatki wklejone]\n${notes}`] : [], bins = [], found = [];
+      for (const f of files){
+        btn.textContent = `Czytam ${f.name}…`;
+        const r = await readFile(f);
+        if (r.drugs) found.push(...r.drugs.map(l => ({ ...l, zrodla: asArr(l.zrodla).length ? l.zrodla : [name] })));
+        else if (r.text) texts.push(`[Plik: ${f.name}]\n${r.text}`);
+        else bins.push(r.file);
+      }
+      const mb = bins.reduce((a,b) => a + b.data.length*0.75, 0) / 1048576;
+      if (mb > 19) throw new Error(`PDF-y i zdjęcia mają razem ${mb.toFixed(0)} MB (limit ok. 19 MB). Wgraj je w mniejszych porcjach.`);
+      if (texts.length || bins.length){
+        const t0 = Date.now();
+        const tick = () => btn.textContent = `AI analizuje… ${Math.round((Date.now()-t0)/1000)} s`;
+        tick(); const timer = setInterval(tick, 1000);
+        try {
+          const r = await llm(importPrompt(fill), texts.join('\n\n') || 'Przeanalizuj załączone pliki.',
+            { maxTokens:32768, files:bins, fast: !bins.length, timeout: bins.length ? 300000 : 120000 });
+          found.push(...(r.leki || []).map(l => ({ ...l, zrodla:[name] })));
+        } finally { clearInterval(timer); }
+      }
+      if (!found.length) throw new Error('Nie znaleziono żadnych leków w materiałach.');
+      const map = Object.fromEntries(drugs.map(d => [norm(d.nazwa), d]));
+      found.forEach(l => {
+        if (!l?.nazwa) return;
+        if (!fill || !l.uzupelnione_przez_ai?.length) delete l.uzupelnione_przez_ai;
+        const k = norm(l.nazwa); map[k] = map[k] ? mergeDrug(map[k], l) : l;
+      });
+      $('#json').value = JSON.stringify(Object.values(map), null, 2);
+      showAdded(found);
+      files = []; renderFiles(); $('#notes').value = ''; $('#srcName').value = '';
+      $('#aiNote').scrollIntoView({ behavior:'smooth' });
+      toast(`Znaleziono ${found.length} leków → zasób „${name}”. Sprawdź i kliknij „Zapisz bazę”`);
+    } catch(e){ alert('Błąd: ' + e.message); }
+    btn.disabled = false; btn.textContent = 'Konwertuj przez AI ✨';
+  };
+
+  // --- uzupełnianie braków w obecnej bazie ---
+  $('#fillNow').onclick = async () => {
+    const btn = $('#fillNow');
+    let base;
+    try { base = JSON.parse($('#json').value); if (base.leki) base = base.leki; } catch(e){ return alert('Najpierw popraw JSON: ' + e.message); }
+    const todo = base.filter(d => d?.nazwa && gapsOf(d).length);
+    if (!todo.length) return toast('Brak luk do uzupełnienia 👌');
+    btn.disabled = true;
+    const added = [];
+    try {
+      for (let i = 0; i < todo.length; i += 8){
+        btn.textContent = `AI uzupełnia… ${Math.min(i+8, todo.length)}/${todo.length}`;
+        const chunk = todo.slice(i, i+8).map(({ zrodla, uzupelnione_przez_ai, ...d }) => ({ ...d, braki: gapsOf(d) }));
+        const r = await llm(FILL_PROMPT, JSON.stringify(chunk, null, 1), { maxTokens:16000, timeout:180000 });
+        (r.leki || []).forEach(l => {
+          const d = base.find(x => norm(x.nazwa) === norm(l.nazwa));
+          if (!d) return;
+          const filled = [];
+          gapsOf(d).forEach(f => { if (!isEmpty(l[f])){ d[f] = l[f]; filled.push(f); } });
+          if (!filled.length) return;
+          const notes = l.uzupelnione_przez_ai?.length ? l.uzupelnione_przez_ai : filled.map(f => `${f}: ${asArr(d[f]).join('; ')}`);
+          d.uzupelnione_przez_ai = [...asArr(d.uzupelnione_przez_ai), ...notes];
+          added.push({ nazwa: d.nazwa, uzupelnione_przez_ai: notes });
+        });
+      }
+      $('#json').value = JSON.stringify(base, null, 2);
+      showAdded(added);
+      $('#aiNote').scrollIntoView({ behavior:'smooth' });
+      toast(added.length ? `Uzupełniono ${added.length} leków. Sprawdź i kliknij „Zapisz bazę”` : 'AI niczego nie uzupełniło');
+    } catch(e){ alert('Błąd: ' + e.message); }
+    btn.disabled = false; renderFill();
+  };
+
+  $('#saveD').onclick = () => {
+    try {
+      let d = JSON.parse($('#json').value);
+      if (d.leki) d = d.leki;
+      if (!Array.isArray(d)) throw new Error('Oczekiwano listy leków');
+      const before = new Set(allSources());
+      setDrugs(d);
+      if (activeSrc) activeSrc.push(...allSources().filter(x => !before.has(x)));   // nowe zasoby od razu włączone
+      scenQ = []; saveQ();                                                         // stare scenariusze mogły bazować na starych danych
+      saveActive(); renderHeader(); toast('Baza zapisana ✔'); viewSettings();
+    } catch(e){ alert('Błąd JSON: '+e.message); }
+  };
+  $('#resetD').onclick = () => {
+    if (!confirm('Przywrócić bazę z data.js? Wszystkie zaimportowane zasoby znikną.')) return;
+    localStorage.removeItem('fq_drugs');
+    BASE_DRUGS.forEach(fixDrug); drugs = BASE_DRUGS;
+    Object.keys(nextQ).forEach(k => nextQ[k] = null);
+    activeSrc = null; scenQ = []; saveQ(); saveActive(); renderHeader(); viewSettings();
+  };
+}
+
+// ====== NAWIGACJA ======
+// [nazwa, funkcja, czy potrzebuje leków w puli]
+const MODES = [
+  ['🫧 Dymki', modeBubbles, true], ['🅰️ ABCD', modeABCD, true], ['☑️ Wielokrotny', modeMulti, true],
+  ['⌨️ Wpisz', modeTyping, true], ['🚑 Scenariusz', modeScenario, true],
+  ['📚 Zasoby', viewSources], ['📊 Statystyki', viewStats], ['⚙️ Ustawienia', viewSettings]
+];
+$('#nav').innerHTML = MODES.map((m,i)=>`<button data-i="${i}">${m[0]}</button>`).join('');
+const navBtns = [...document.querySelectorAll('#nav button')];
+function go(i){
+  viewToken++;
+  navBtns.forEach(x => x.classList.remove('active'));
+  navBtns[i].classList.add('active'); onKey = null;
+  if (MODES[i][2] && !pool().length){
+    app().innerHTML = `<div class="card">Nie wybrano żadnego zasobu do nauki.<br>
+      <button class="btn primary" id="toSrc">📚 Wybierz zasoby</button></div>`;
+    $('#toSrc').onclick = () => go(MODES.findIndex(m => m[1] === viewSources));
+    return;
+  }
+  MODES[i][1]();
+}
+navBtns.forEach(b => b.onclick = () => go(+b.dataset.i));
+renderHeader();
+go(0);
+</script>
+<script src="baczek-data.js"></script>
+<script src="baczek.js"></script>
+</body>
+</html>
