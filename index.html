@@ -14,7 +14,7 @@ window.addEventListener('error', e => {
 });
 </script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script src="data.js"></script>
+<script src="dane.js"></script>
 <style>
 :root{--bg:#0f1220;--card:#1a1f36;--acc:#7c5cff;--ok:#22c55e;--bad:#ef4444;--mid:#f59e0b;--txt:#e8eaf6;--mut:#9aa0c3}
 *{box-sizing:border-box}
@@ -26,6 +26,9 @@ header{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:12px 16px
 nav{display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px}
 nav button{background:#232a4d;color:var(--txt);border:0;padding:10px 14px;border-radius:12px;cursor:pointer;font-size:.95em}
 nav button.active{background:var(--acc)}
+#nav button[data-i="2"]{order:1;margin-left:auto}
+#nav button[data-i="3"]{order:2}
+#srcinfo{display:none}
 main{max-width:900px;margin:0 auto;padding:12px 16px 60px}
 .card{background:var(--card);border-radius:20px;padding:22px;box-shadow:0 10px 30px #0006}
 .drug{font-size:2em;font-weight:900;background:linear-gradient(90deg,#a78bfa,#22d3ee);-webkit-background-clip:text;color:transparent}
@@ -158,7 +161,7 @@ function setDrugs(d){
 
 // ====== ZASOBY (z czego się uczę) ======
 const BASE_SRC = 'Baza podstawowa';
-let activeSrc = JSON.parse(localStorage.getItem('fq_active') || 'null');   // null = wszystkie
+let activeSrc = null; JSON.parse(localStorage.getItem('fq_active') || 'null');   // null = wszystkie
 const saveActive = () => localStorage.setItem('fq_active', JSON.stringify(activeSrc));
 const srcOf = d => asArr(d.zrodla).length ? asArr(d.zrodla) : [BASE_SRC];
 const allSources = () => [...new Set(drugs.flatMap(srcOf))];
@@ -433,40 +436,6 @@ function buildBubbles(){
     plain:`${FIELDS[field].label} leku ${drug.nazwa}` + (multi ? ' (zaznacz wszystkie poprawne)' : ' (dokładnie jedna poprawna)'),
     options: shuffle([...correct.map(t => ({ t, ok:true })), ...wrong.map(o => ({ ...o, ok:false }))]) };
 }
-function buildABCD(){
-  const drug = pickDrug(), field = pickField(drug), lbl = FIELDS[field].label;
-  if (Math.random() < 0.3){
-    const val = sample(asArr(drug[field]));
-    const others = shuffle(drugs.filter(d => d !== drug && !similar(d.nazwa, drug.nazwa) && !asArr(d[field]).some(v => similar(v, val)))).slice(0, 3);
-    return { kind:'abcd', drug:drug.nazwa, single:true, big:true,
-      sub:`Który lek? <span class="tag">${lbl}</span><br><i>„${esc(val)}”</i>`,
-      plain:`Który lek pasuje do opisu (${lbl}): "${val}"? Dokładnie jedna poprawna.`,
-      options: shuffle([{ t:drug.nazwa, ok:true, why:`„${val}” to ${WHY_LBL[field]} leku ${drug.nazwa}.` },
-        ...others.map(d => ({ t:d.nazwa, ok:false, from:d.nazwa,
-          why:`${lbl} leku ${d.nazwa} w Twojej bazie: ${asArr(d[field]).slice(0, 2).join('; ') || 'brak danych'}.` }))]) };
-  }
-  const correct = sample(asArr(drug[field]));
-  const sub = FIELDS[field].multi
-    ? `Które z poniższych to <b>${field === 'wskazania' ? 'wskazanie' : 'przeciwwskazanie'}</b> dla leku <b>${esc(drug.nazwa)}</b>?`
-    : field === 'dawkowanie' ? `Jakie jest prawidłowe <b>dawkowanie</b> leku <b>${esc(drug.nazwa)}</b>?`
-    : `${lbl} leku <b>${esc(drug.nazwa)}</b>:`;
-  return { kind:'abcd', drug:drug.nazwa, single:true, big:true, sub,
-    plain: sub.replace(/<[^>]+>/g, '') + ' Dokładnie jedna poprawna.',
-    options: shuffle([{ t:correct, ok:true }, ...wrongFor(drug, field, correct, 3).map(o => ({ ...o, ok:false }))]) };
-}
-function buildMulti(){
-  const drug = pickDrug();
-  const trues = shuffle(Object.keys(FIELDS).flatMap(f => asArr(drug[f]).map(t => ({ f, t, ok:true })))).slice(0, 2 + Math.floor(Math.random()*3));
-  const falses = shuffle(Object.keys(FIELDS).flatMap(f => {
-    const own = asArr(drug[f]);
-    let dv = [];
-    if (f === 'dawkowanie' && own.length){ const c = sample(own); dv = doseVariants(c, 1, own).map(t => ({ t, why:whyDose(c) })); }
-    return [...dv, ...distractorsX(drug, f, 2).map(o => ({ ...o, why:whyFrom(f, o.from, drug.nazwa) }))].map(o => ({ ...o, f, ok:false }));
-  })).slice(0, 7 - trues.length);
-  return { kind:'multi', drug:drug.nazwa, single:false, head:drug.nazwa,
-    sub:'Zaznacz WSZYSTKIE prawdziwe stwierdzenia', plain:`Lek ${drug.nazwa}: które stwierdzenia są prawdziwe?`,
-    options: shuffle([...trues, ...falses]).map(({ f, ...o }) => ({ ...o, tag:FIELDS[f].label })) };
-}
 
 // --- AI sprawdza sens pytania ---
 const CHECK_PROMPT = `Jesteś recenzentem pytań quizowych z farmakologii. Dostajesz dane leku (referencja) i pytanie z ponumerowanymi opcjami oraz informacją, które aplikacja uważa za poprawne.
@@ -536,7 +505,7 @@ async function explainQ(q, mistakes, box){
 
 // --- kolejka: następne pytanie przygotowuje się w tle ---
 const nextQ = {};
-const BUILD = { bubbles:buildBubbles, abcd:buildABCD, multi:buildMulti };
+const BUILD = { bubbles:buildBubbles };
 function runQuiz(kind){
   const tk = viewToken;
   const p = nextQ[kind] || makeQ(BUILD[kind]);
@@ -608,35 +577,7 @@ function renderQ(q, next){
 }
 
 function modeBubbles(){ runQuiz('bubbles'); }
-function modeABCD(){ runQuiz('abcd'); }
-function modeMulti(){ runQuiz('multi'); }
 
-// ====== TRYB 4: WPISYWANIE + OCENA AI ======
-function modeTyping(){
-  const drug = pickDrug(), field = pickField(drug);
-  const ref = asArr(drug[field]);
-  app().innerHTML = `<div class="card"><div class="drug">${esc(drug.nazwa)}</div>
-    <div class="field">Napisz własnymi słowami: <b>${FIELDS[field].label}</b>${FIELDS[field].multi ? ' <small>(wymień ile pamiętasz)</small>' : ''}</div>
-    <textarea id="ans" placeholder="Twoja odpowiedź… (Ctrl+Enter = wyślij)"></textarea>
-    <button class="btn primary" id="send">Oceń 🤖</button><div id="fb"></div></div>`;
-  $('#ans').focus();
-  const tk = viewToken;
-  const send = async () => {
-    const answer = $('#ans').value.trim(); if (!answer) return;
-    $('#send').disabled = true; $('#send').textContent = 'AI ocenia…';
-    let res;
-    try {
-      res = await llm(GRADER, `LEK: ${drug.nazwa}\nPYTANIE: ${FIELDS[field].label}\nDANE REFERENCYJNE:\n- ${ref.join('\n- ')}\n` +
-        (FIELDS[field].multi ? 'Student nie musi wymienić wszystkiego: oceniaj proporcjonalnie, odejmuj za pozycje nieprawdziwe.\n' : '') +
-        `ODPOWIEDŹ STUDENTA: ${answer}`, { fast:true, timeout:45000 });
-    } catch(e){ res = localGrade(ref.join(' '), answer); res.feedback += ' ' + e.message.slice(0,120); }
-    if (tk !== viewToken) return;
-    $('#send').remove();
-    showResult(drug.nazwa, (+res.score||0)/100, 'typing', gradeHtml(res, ref.map(esc).join('<br>')), modeTyping);
-  };
-  $('#send').onclick = send;
-  $('#ans').onkeydown = e => { if (e.key==='Enter' && e.ctrlKey) send(); };
-}
 
 // ====== TRYB 5: SCENARIUSZ KLINICZNY (z kolejką przygotowaną w tle) ======
 const SCEN_PROMPT = `Tworzysz krótkie (3–4 zdania), realistyczne scenariusze kliniczne/ratownicze po polsku do nauki farmakologii.
@@ -790,65 +731,6 @@ function viewStats(){
     options:{ indexAxis:'y', maintainAspectRatio:false, scales:{ x:{ min:0, max:100 } } } }));
 }
 
-// ====== WIDOK: ZASOBY ======
-const safeName = s => String(s).replace(/[\\/:*?"<>|]/g, '_');
-function download(name, data){
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type:'application/json' }));
-  a.download = name; document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
-function viewSources(){
-  const all = allSources();
-  if (!all.length){ app().innerHTML = `<div class="card">Brak zasobów. Dodaj materiały w <b>⚙️ Ustawieniach</b>.</div>`; return; }
-  const P = pool();
-  app().innerHTML = `<div class="card">
-    <h3 style="margin-top:0">📚 Z czego chcesz się uczyć?</h3>
-    <p class="mut">Zaznacz zasoby: wszystkie tryby quizu losują leki tylko z zaznaczonych. Teraz w puli: <b>${P.length}</b> ${P.length===1?'lek':'leków'}.</p>
-    <button class="btn" id="allOn">✅ Zaznacz wszystkie</button> <button class="btn" id="allOff">⬜ Odznacz wszystkie</button>
-    <button class="btn" id="dlAll">💾 Pobierz całą bazę</button>
-    ${all.map((s,i) => { const ds = drugs.filter(d => srcOf(d).includes(s)); return `
-      <div class="src ${isActive(s)?'on':''}">
-        <label><input type="checkbox" data-s="${i}" ${isActive(s)?'checked':''}><span><b>${esc(s)}</b> <small>(${ds.length} ${ds.length===1?'lek':'leków'})</small></span></label>
-        <details><summary><small>Pokaż leki</small></summary><small>${ds.map(d=>esc(d.nazwa)).join(', ')}</small></details>
-        <button class="btn" data-ren="${i}">✏️ Zmień nazwę</button>
-        <button class="btn" data-dl="${i}">💾 Pobierz</button>
-        <button class="btn" data-del="${i}" style="background:#7f1d1d">🗑 Usuń</button>
-      </div>`; }).join('')}
-    <p class="mut"><small>„💾 Pobierz” zapisuje zasób jako plik .json: kopia zapasowa albo przeniesienie na inne urządzenie (wgrywasz go w Ustawieniach, bez AI).</small></p>
-  </div>`;
-
-  const setActive = list => { activeSrc = list.length === all.length ? null : list; saveActive(); renderHeader(); viewSources(); };
-  document.querySelectorAll('[data-s]').forEach(c => c.onchange = () =>
-    setActive([...document.querySelectorAll('[data-s]')].filter(x => x.checked).map(x => all[x.dataset.s])));
-  $('#allOn').onclick  = () => setActive(all);
-  $('#allOff').onclick = () => setActive([]);
-  $('#dlAll').onclick  = () => download('farmaquest-baza.json', drugs);
-
-  document.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => {
-    const s = all[b.dataset.dl];
-    download(safeName(s) + '.json', drugs.filter(d => srcOf(d).includes(s)));
-  });
-  document.querySelectorAll('[data-ren]').forEach(b => b.onclick = () => {
-    const s = all[b.dataset.ren];
-    const nn = prompt('Nowa nazwa zasobu:', s)?.trim();
-    if (!nn || nn === s) return;
-    setDrugs(drugs.map(d => { const z = srcOf(d); return z.includes(s) ? { ...d, zrodla:[...new Set(z.map(x => x === s ? nn : x))] } : d; }));
-    if (activeSrc) activeSrc = [...new Set(activeSrc.map(x => x === s ? nn : x))];
-    saveActive(); renderHeader(); viewSources();
-  });
-  document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
-    const s = all[b.dataset.del];
-    if (!confirm(`Usunąć zasób „${s}”?\nLeki, które są tylko w tym zasobie, znikną z bazy.`)) return;
-    setDrugs(drugs.flatMap(d => {
-      const z = srcOf(d); if (!z.includes(s)) return [d];
-      const rest = z.filter(x => x !== s);
-      return rest.length ? [{ ...d, zrodla:rest }] : [];
-    }));
-    if (activeSrc) activeSrc = activeSrc.filter(x => x !== s);
-    saveActive(); renderHeader(); viewSources(); toast('Usunięto zasób');
-  });
-}
 
 // ====== ODCZYT PLIKÓW ======
 const LIB_MAMMOTH = 'https://cdn.jsdelivr.net/npm/mammoth@1/mammoth.browser.min.js';
@@ -1153,11 +1035,13 @@ function viewSettings(){
 }
 
 // ====== NAWIGACJA ======
+// ====== NAWIGACJA ======
 // [nazwa, funkcja, czy potrzebuje leków w puli]
 const MODES = [
-  ['🫧 Dymki', modeBubbles, true], ['🅰️ ABCD', modeABCD, true], ['☑️ Wielokrotny', modeMulti, true],
-  ['⌨️ Wpisz', modeTyping, true], ['🚑 Scenariusz', modeScenario, true],
-  ['📚 Zasoby', viewSources], ['📊 Statystyki', viewStats], ['⚙️ Ustawienia', viewSettings]
+  ['🫧 Dymki', modeBubbles, true],
+  ['🚑 Scenariusz', modeScenario, true],
+  ['📊 Statystyki', viewStats],
+  ['⚙️ Ustawienia', viewSettings]
 ];
 $('#nav').innerHTML = MODES.map((m,i)=>`<button data-i="${i}">${m[0]}</button>`).join('');
 const navBtns = [...document.querySelectorAll('#nav button')];
@@ -1166,20 +1050,16 @@ function go(i){
   navBtns.forEach(x => x.classList.remove('active'));
   navBtns[i].classList.add('active'); onKey = null;
   if (MODES[i][2] && !pool().length){
-    app().innerHTML = `<div class="card">Nie wybrano żadnego zasobu do nauki.<br>
-      <button class="btn primary" id="toSrc">📚 Wybierz zasoby</button></div>`;
-    $('#toSrc').onclick = () => go(MODES.findIndex(m => m[1] === viewSources));
+    app().innerHTML = `<div class="card">Brak leków w bazie.<br>
+      <button class="btn primary" id="toSet">⚙️ Otwórz ustawienia</button></div>`;
+    $('#toSet').onclick = () => go(3);
     return;
   }
   MODES[i][1]();
 }
 navBtns.forEach(b => b.onclick = () => go(+b.dataset.i));
 renderHeader();
-go(0);
-</script>
-<script src="baczek-data.js"></script>
-<script src="baczek.js"></script>
-<script src="ginekologia-data.js"></script>
-<script src="ginekologia.js"></script>
+go(0);</script>
+<script src="tryby.js"></script>
 </body>
 </html>
